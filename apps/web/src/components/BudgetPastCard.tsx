@@ -29,10 +29,26 @@ export interface BudgetPastCardProps {
   onRetry: () => void;
 }
 
-const STATUS_CHIP: Record<BudgetStatus, { label: string; className: string }> = {
-  ok: { label: "Aman", className: "text-emerald-300 border-emerald-800 bg-emerald-950/40" },
-  warning: { label: "Hampir habis", className: "text-amber-300 border-amber-800 bg-amber-950/40" },
-  over: { label: "Lewat batas", className: "text-red-300 border-red-800 bg-red-950/40" },
+/** Status pill + progress-bar tone per the redesign mock (rounded-full chips). */
+const STATUS_CHIP: Record<
+  BudgetStatus,
+  { label: string; className: string; bar: string }
+> = {
+  ok: {
+    label: "Aman",
+    className: "border-emerald-800 bg-emerald-950/40 text-emerald-300",
+    bar: "bg-emerald-500",
+  },
+  warning: {
+    label: "Hampir habis",
+    className: "border-amber-800 bg-amber-950/40 text-amber-300",
+    bar: "bg-amber-500",
+  },
+  over: {
+    label: "Lewat batas",
+    className: "border-red-800 bg-red-950/40 text-red-300",
+    bar: "bg-red-500",
+  },
 };
 
 function shortDate(date: string): string {
@@ -41,9 +57,10 @@ function shortDate(date: string): string {
 
 /**
  * Layer 3 (wireframe §6) — one compact card for a focused past budget:
- * head (finished badge + final status + spent/cap + progress), the full
- * period chart, per-day insights, the historical forecast reflection, and
- * "Pakai lagi". No edit/delete: only the active budget can be changed.
+ * head (finished label + final status pill), the twin headline figures
+ * (total terpakai / sisa budget), a status-tinted progress bar, the full
+ * period chart, per-day insight cards, the historical forecast reflection,
+ * and "Pakai lagi". No edit/delete: only the active budget can be changed.
  *
  * Daily budgets compare their range TOTAL against the range cap
  * (amount × days) — the per-day amount alone is not a total and produced
@@ -63,6 +80,12 @@ export function BudgetPastCard({
   const progressPct = budgetProgressPct(budget.spent, capTotal);
   const remaining = capTotal - budget.spent;
   const rangeDays = inclusiveDayCount(budget.startDate, budget.endDate);
+  const remainingTone =
+    remaining < 0
+      ? "text-red-300"
+      : budget.status === "warning"
+        ? "text-amber-300"
+        : "text-emerald-300";
 
   const reflected = useMemo(() => {
     if (days === null) return null;
@@ -88,31 +111,50 @@ export function BudgetPastCard({
   return (
     <div
       data-testid="budget-past-card"
-      className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4"
+      className="rounded-2xl border border-neutral-800 bg-neutral-900/50 p-4"
     >
+      {/* Head: finished label + status pill */}
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] uppercase tracking-widest text-neutral-500">
           Selesai · {shortDate(budget.startDate)} – {shortDate(budget.endDate)}
         </span>
-        <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${chip.className}`}>
+        <span
+          className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${chip.className}`}
+        >
           {chip.label}
         </span>
       </div>
 
-      <p className="mt-1 font-light tabular-nums text-neutral-50">
-        <span data-testid="budget-past-spent" className="text-2xl">
-          {formatIDR(budget.spent)}
-        </span>
-        <span className="text-sm text-neutral-500"> / {formatIDR(capTotal)}</span>
-      </p>
-      {isDaily && (
-        <p data-testid="budget-past-cap-caption" className="mt-0.5 text-[11px] text-neutral-500">
-          {formatIDR(budget.amount)}/hari × {rangeDays} hari
-        </p>
-      )}
+      {/* Twin headline figures: total terpakai ↔ sisa budget */}
+      <div className="mt-1.5 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
+            Total terpakai
+          </p>
+          <p
+            data-testid="budget-past-spent"
+            className="truncate text-2xl font-bold tabular-nums text-neutral-50"
+          >
+            {formatIDR(budget.spent)}
+          </p>
+        </div>
+        <div className="min-w-0 text-right">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
+            {remaining >= 0 ? "Sisa budget" : "Lewat cap"}
+          </p>
+          <p
+            data-testid="budget-past-remaining"
+            className={`truncate text-2xl font-bold tabular-nums ${remainingTone}`}
+          >
+            {remaining >= 0 ? formatIDR(remaining) : `−${formatIDR(-remaining)}`}
+          </p>
+        </div>
+      </div>
 
+      {/* Progress bar + sub-labels (percent · cap on the left, daily target
+          on the right — mirrors the redesign mock) */}
       <div
-        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-800"
+        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-neutral-800"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -120,26 +162,28 @@ export function BudgetPastCard({
         aria-label="Progres budget selesai"
       >
         <div
-          className="h-full rounded-full bg-neutral-600"
+          className={`h-full rounded-full ${chip.bar} transition-[width] duration-500`}
           style={{ width: `${Math.min(100, progressPct)}%` }}
         />
       </div>
-      <div className="mt-1.5 flex items-baseline justify-between text-[11px] text-neutral-500">
-        <span data-testid="budget-past-remaining">
-          {remaining >= 0
-            ? `tersisa ${formatIDR(remaining)} dari cap`
-            : `lewat ${formatIDR(-remaining)} dari cap`}
+      <div className="mt-1.5 flex items-baseline justify-between gap-2 text-[11px] text-neutral-500">
+        <span className="tabular-nums">
+          {/* Real percentage (may exceed 100) — the bar itself stays clamped. */}
+          {progressPct}% terpakai dari {formatIDR(capTotal)}
         </span>
-        {/* Real percentage (may exceed 100) — the bar itself stays clamped. */}
-        <span className="tabular-nums">{progressPct}%</span>
+        {isDaily && (
+          <span data-testid="budget-past-cap-caption" className="shrink-0 tabular-nums">
+            {formatIDR(budget.amount)}/hari × {rangeDays} hari
+          </span>
+        )}
       </div>
 
       {seriesLoading && days === null ? (
-        <ShimmerCard testid="budget-past-loading" label="Memuat riwayat budget" className="mt-3 h-32 w-full" />
+        <ShimmerCard testid="budget-past-loading" label="Memuat riwayat budget" className="mt-3 h-32 w-full rounded-xl" />
       ) : seriesError !== null ? (
         <div
           data-testid="budget-past-error"
-          className="mt-3 rounded-lg border border-red-900/70 bg-red-950/40 px-3 py-2 text-xs text-red-300"
+          className="mt-3 rounded-xl border border-red-900/70 bg-red-950/40 px-3 py-2 text-xs text-red-300"
         >
           <p>Gagal memuat riwayat budget.</p>
           <button
@@ -165,42 +209,70 @@ export function BudgetPastCard({
         <HistoricalForecastRow reflected={reflected} amount={budget.amount} />
       )}
       {reflected !== null && !reflected.available && budget.type === "daily" && days !== null && (
-        <p
-          data-testid="budget-past-forecast"
-          className="mt-2 rounded-lg bg-neutral-800/40 px-3 py-2 text-xs text-neutral-400"
-        >
-          {days.filter((day) => day.total <= budget.amount).length} dari {days.length} hari under cap
-        </p>
+        <UnderCapPill
+          testid="budget-past-forecast"
+          text={`${days.filter((day) => day.total <= budget.amount).length} dari ${days.length} hari under cap`}
+        />
       )}
 
       <button
         type="button"
         data-testid="budget-past-use-again"
         onClick={onUseAgain}
-        className="mt-3 w-full rounded-lg border border-neutral-700 px-3 py-2 text-sm font-semibold text-neutral-200 active:bg-neutral-800"
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-neutral-700 bg-neutral-900/60 py-2.5 text-sm font-semibold text-neutral-100 active:bg-neutral-800"
       >
-        Pakai lagi →
+        Pakai lagi
+        <svg
+          className="h-4 w-4 text-neutral-400"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+        </svg>
       </button>
     </div>
   );
 }
 
-/** One labelled figure inside the past-card insight grid. */
-function PastStat({
+/** One insight card inside the past-card grid (redesign mock §stat-cards). */
+function StatCard({
   label,
   value,
   tone,
   testid,
+  full,
 }: {
   label: string;
   value: string;
   tone?: string;
   testid: string;
+  /** Full-width card: label left, bold value right (mock's last row). */
+  full?: boolean;
 }) {
+  if (full) {
+    return (
+      <div className="col-span-2 flex items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 px-3 py-2.5">
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
+          {label}
+        </p>
+        <p data-testid={testid} className={`shrink-0 text-sm font-bold tabular-nums ${tone ?? "text-neutral-100"}`}>
+          {value}
+        </p>
+      </div>
+    );
+  }
   return (
-    <div className="min-w-0">
-      <p className="text-[10px] uppercase tracking-widest text-neutral-500">{label}</p>
-      <p data-testid={testid} className={`truncate text-sm font-medium tabular-nums ${tone ?? "text-neutral-200"}`}>
+    <div className="min-w-0 rounded-xl border border-neutral-800 bg-neutral-900/60 px-3 py-2.5">
+      <p className="text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
+        {label}
+      </p>
+      <p
+        data-testid={testid}
+        className={`mt-0.5 truncate text-sm font-bold tabular-nums ${tone ?? "text-neutral-100"}`}
+      >
         {value}
       </p>
     </div>
@@ -225,31 +297,28 @@ function PastStatsGrid({
   const worst = stats.worstDay;
 
   return (
-    <div
-      data-testid={testid}
-      className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-neutral-800 bg-neutral-900/60 px-3 py-2"
-    >
-      <PastStat
+    <div data-testid={testid} className="mt-3 grid grid-cols-2 gap-2">
+      <StatCard
         label="Rata-rata harian"
         value={formatIDR(stats.avgPerDay)}
         testid="budget-past-stat-avg"
       />
       {isDaily ? (
-        <PastStat
+        <StatCard
           label="Hari lewat cap"
           value={`${stats.overDays ?? 0} dari ${stats.totalDays}`}
           tone={stats.overDays !== null && stats.overDays > 0 ? "text-red-300" : "text-emerald-300"}
           testid="budget-past-stat-overdays"
         />
       ) : (
-        <PastStat
+        <StatCard
           label="Hari tanpa pengeluaran"
           value={`${stats.zeroDays} dari ${stats.totalDays}`}
           testid="budget-past-stat-zerodays"
         />
       )}
       {best !== null && (
-        <PastStat
+        <StatCard
           label="Paling hemat"
           value={`${shortDate(best.date)} · +${formatIDR(best.delta)}`}
           tone="text-emerald-300"
@@ -257,7 +326,7 @@ function PastStatsGrid({
         />
       )}
       {worst !== null && (
-        <PastStat
+        <StatCard
           label="Paling boros"
           value={`${shortDate(worst.date)} · −${formatIDR(-worst.delta)}`}
           tone="text-red-300"
@@ -265,12 +334,38 @@ function PastStatsGrid({
         />
       )}
       {isDaily && stats.zeroDays > 0 && (
-        <PastStat
+        <StatCard
+          full
           label="Hari tanpa pengeluaran"
-          value={`${stats.zeroDays} dari ${stats.totalDays}`}
+          value={`${stats.zeroDays} dari ${stats.totalDays} hari`}
           testid="budget-past-stat-zerodays"
         />
       )}
+    </div>
+  );
+}
+
+/** Green under-cap pill (redesign mock) — daily budgets have no mid-period
+ *  forecast to reflect on, so the summary is the highlight instead. */
+function UnderCapPill({ text, testid }: { text: string; testid: string }) {
+  return (
+    <div
+      data-testid={testid}
+      className="mt-3 flex items-center gap-2.5 rounded-xl border border-emerald-800/60 bg-emerald-950/30 px-3.5 py-2.5"
+    >
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-emerald-950">
+        <svg
+          className="h-3.5 w-3.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.8"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+        </svg>
+      </span>
+      <span className="text-[13px] font-semibold text-emerald-300">{text}</span>
     </div>
   );
 }
@@ -320,9 +415,11 @@ function HistoricalForecastRow({
   return (
     <div
       data-testid="budget-past-forecast"
-      className="mt-3 rounded-lg border border-neutral-800 bg-neutral-900/60 px-3 py-2"
+      className="mt-3 rounded-xl border border-neutral-800 bg-neutral-900/60 px-3 py-2.5"
     >
-      <p className="text-[10px] uppercase tracking-widest text-neutral-500">Prediksi waktu itu</p>
+      <p className="text-[10px] font-semibold uppercase tracking-widest text-neutral-500">
+        Prediksi waktu itu
+      </p>
       <p className={`mt-0.5 text-xs leading-relaxed ${toneClass}`}>
         <span data-testid="budget-past-forecast-pred">Paruh periode: {predLine}</span>
         {" — "}

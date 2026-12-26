@@ -67,9 +67,7 @@ describe("BudgetPastCard", () => {
 
     expect(screen.getByTestId("budget-past-card")).toBeInTheDocument();
     expect(screen.getByTestId("budget-past-spent")).toHaveTextContent("Rp350.000");
-    expect(screen.getByTestId("budget-past-remaining")).toHaveTextContent(
-      "tersisa Rp650.000 dari cap",
-    );
+    expect(screen.getByTestId("budget-past-remaining")).toHaveTextContent("Rp650.000");
     expect(screen.getByTestId("budget-period-chart")).toBeInTheDocument();
     expect(screen.getByTestId("budget-past-use-again")).toHaveTextContent("Pakai lagi");
   });
@@ -177,9 +175,7 @@ describe("BudgetPastCard", () => {
     expect(screen.getByTestId("budget-past-cap-caption")).toHaveTextContent(
       "Rp70.000/hari × 31 hari",
     );
-    expect(screen.getByTestId("budget-past-remaining")).toHaveTextContent(
-      "lewat Rp330.000 dari cap",
-    );
+    expect(screen.getByTestId("budget-past-remaining")).toHaveTextContent("−Rp330.000");
     // Chip must agree with the arithmetic.
     expect(screen.getByTestId("budget-past-card")).toHaveTextContent("Lewat batas");
   });
